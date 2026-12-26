@@ -41,8 +41,9 @@ const out = process.argv[2];
   assert.equal(await p.textContent('.phase'), 'Short break'); d = await data(); assert.deepStrictEqual(d.sessions.map(s => [s.min, s.title]), [[25, 'Haircut']]);
   for (let i = 0; i < 3; i++) { await p.click('[data-act=skip]'); await p.click('[data-act=start]'); await p.clock.fastForward(25 * 60000 + 1000); await p.clock.runFor(1000); }
   assert.equal(await p.textContent('.phase'), 'Long break'); assert.equal((await data()).sessions.length, 4);
-  await p.click('[data-len=long]'); await p.keyboard.press('ControlOrMeta+A'); await p.keyboard.type('20'); await p.keyboard.press('Tab'); // typed, because fill() doesn't always send a change event in Firefox
-  assert.equal(await clock(), '20:00');
+  await p.evaluate(() => { window.seen = []; for (const t of ['focusin', 'keydown', 'input', 'change', 'focusout']) document.addEventListener(t, e => seen.push(`${t}:${e.target.dataset?.len || e.target.tagName}:${e.key || e.target.value}`), true); });
+  await p.click('[data-len=long]'); await p.keyboard.press('ControlOrMeta+A'); await p.keyboard.type('20'); await p.keyboard.press('Tab');
+  await p.waitForFunction(() => document.querySelector('.clock').textContent === '20:00', null, { timeout: 2000 }).catch(async () => { throw new Error('Break length not applied: ' + await p.evaluate(() => JSON.stringify([document.querySelector('.clock').textContent, document.querySelector('[data-len=long]').value, document.hasFocus(), seen]))); });
   if (out) await p.screenshot({ path: out + '/focus.png' });
 
   // Habits: streak skips days that aren't scheduled (24 Dec 2026 is a Thursday).
