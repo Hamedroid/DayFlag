@@ -90,6 +90,6 @@ npm test
 
 1. Add the version to `CHANGELOG.md` and set it in `package.json`.
 2. Run `python3 build.py` and `npm test`, then commit.
-3. Tag it and push the tag, for example `git tag v1.1.0 && git push origin v1.1.0`. GitHub then publishes a release with `dayflag.html` attached.
+3. On GitHub, open Actions, choose Release, then Run workflow. It tags the version in `package.json` and publishes it with `dayflag.html` attached. Pushing a matching tag, such as `v1.1.0`, does the same.
 
 The live demo updates on every push to `main` once GitHub Pages is on (Settings, Pages, Source: GitHub Actions).

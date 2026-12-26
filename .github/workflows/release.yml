@@ -1,8 +1,10 @@
-# Pushing a tag such as v1.0.0 publishes a release with dayflag.html attached.
+# Publishes the version in package.json with dayflag.html attached.
+# Start it with the Run workflow button on the Actions page, or by pushing a tag such as v1.0.0.
 name: Release
 on:
   push:
     tags: ['v*']
+  workflow_dispatch:
 permissions:
   contents: write
 jobs:
@@ -17,9 +19,10 @@ jobs:
       - name: Publish
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: ${{ github.ref_name }}
+          PUSHED: ${{ github.ref_type == 'tag' && github.ref_name || '' }}
         run: |
-          test "$TAG" = "v$(node -p "require('./package.json').version")"
+          TAG="v$(node -p "require('./package.json').version")"
+          test -z "$PUSHED" || test "$PUSHED" = "$TAG"
           awk -v v="## ${TAG#v}" '$0 == v {on=1; next} /^## / {on=0} on' CHANGELOG.md > notes.md
           test -s notes.md
-          gh release create "$TAG" dayflag.html --title "Dayflag ${TAG#v}" --notes-file notes.md --verify-tag
+          gh release create "$TAG" dayflag.html --title "Dayflag ${TAG#v}" --notes-file notes.md --target "$GITHUB_SHA"
