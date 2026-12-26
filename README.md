@@ -1,5 +1,7 @@
 # Dayflag
 
+[![Tests](https://github.com/Hamedroid/DayFlag/actions/workflows/test.yml/badge.svg)](https://github.com/Hamedroid/DayFlag/actions/workflows/test.yml)
+
 A task manager that runs in your browser from a single file. No account, no server, no tracking.
 
 ![The Tasks screen, with lists on the left and a task's details on the right](docs/images/tasks.png)
