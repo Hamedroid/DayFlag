@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Dayflag</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%231f6f5c'/%3E%3Cpath d='M9 24V8h13l-4 5 4 5H9' fill='%23ffd9a0'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<nav class="rail" aria-label="App">
+  <svg class="logo" viewBox="0 0 32 32" aria-label="Dayflag" role="img"><rect width="32" height="32" rx="8" fill="#1f6f5c"/><path d="M9 25V8h13l-4 5 4 5H9" fill="#ffd9a0"/></svg>
+  <button data-act="menu" class="only-narrow" aria-label="Show lists"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
+  <button data-mode="tasks" aria-label="Tasks" title="Tasks"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6l2 2 3-3M12 7h8M4 12l2 2 3-3M12 13h8M12 19h8"/></svg></button>
+  <button data-mode="plan" aria-label="Plan my day" title="Plan my day"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16a4 4 0 100-8 4 4 0 000 8zM12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2"/></svg></button>
+  <button data-mode="calendar" aria-label="Calendar" title="Calendar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16v14H4zM4 10h16M8 3v4M16 3v4"/></svg></button>
+  <button data-mode="board" aria-label="Board" title="Board"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h4v16H4zM10 4h4v10h-4zM16 4h4v13h-4z"/></svg></button>
+  <button data-mode="matrix" aria-label="Priority matrix" title="Priority matrix"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z"/></svg></button>
+  <button data-mode="focus" aria-label="Focus timer" title="Focus timer"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21a8 8 0 100-16 8 8 0 000 16zM12 9v4l3 2M9 2h6"/></svg></button>
+  <button data-mode="habits" aria-label="Habits" title="Habits"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21V11M12 13C6 13 5 9 5 6c5 0 7 2 7 7zM12 11c0-5 3-7 7-7 0 5-2 7-7 7z"/></svg></button>
+  <button data-mode="stats" aria-label="Statistics" title="Statistics"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h16M7 16v-5M12 16V5M17 16V9"/></svg></button>
+  <button data-act="palette" aria-label="Command bar" title="Command bar (Ctrl or ⌘ + K)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7l5 5-5 5M12 18h7"/></svg></button>
+  <span class="grow"></span>
+  <button data-mode="help" class="wide-only" aria-label="Help guide" title="Help guide ( ? )"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21a9 9 0 100-18 9 9 0 000 18zM9.5 9.5a2.5 2.5 0 113.5 2.3c-.7.3-1 .8-1 1.7M12 16.5v.1"/></svg></button>
+  <button data-act="theme" class="wide-only" aria-label="Switch light or dark" title="Switch light or dark"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14A8 8 0 0110 4a8 8 0 1010 10z"/></svg></button>
+  <button data-act="export" class="wide-only" aria-label="Download a backup" title="Download a backup"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M8 11l4 4 4-4M5 20h14"/></svg></button>
+  <button data-act="import" class="wide-only" aria-label="Restore a backup" title="Restore a backup"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V4M8 8l4-4 4 4M5 20h14"/></svg></button>
+  <input type="file" id="file" accept="application/json,.json" hidden>
+</nav>
+<aside class="side" id="side" aria-label="Lists"></aside>
+<main class="main">
+  <header><h1 id="title"></h1>
+    <span id="listtools"></span>
+    <input type="search" id="search" placeholder="Search tasks" aria-label="Search tasks">
+    <select id="sort" aria-label="Sort by"><option value="date">By date</option><option value="priority">By priority</option><option value="title">By title</option></select>
+  </header>
+  <div id="page"></div>
+  <form id="quick"><input id="q" autocomplete="off" aria-label="Add a task" placeholder="Add a task, e.g. Pay rent tomorrow 5pm #home !high"><button>Add</button><div id="hint" aria-live="polite"></div></form>
+  <div id="tasks"></div>
+</main>
+<section class="detail" id="detail" aria-label="Task details"></section>
+<dialog id="cmd" aria-label="Command bar"><input id="cmdq" placeholder="Type a command, a task or a list" aria-label="Command" autocomplete="off" role="combobox" aria-expanded="true" aria-controls="cmdlist"><ul id="cmdlist" role="listbox"></ul></dialog>
+<div id="reminders" role="alert"></div>
+<div id="toast" role="status"></div>
+<script src="parse.js"></script>
+<script src="query.js"></script>
+<script src="app.js"></script>
+<script src="extras.js"></script>
+<script src="boards.js"></script>
+<script src="plan.js"></script>
+<script src="palette.js"></script>
+<script src="guide.js"></script>
+<script src="help.js"></script>
+<script src="reminders.js"></script>
+</body>
+</html>
