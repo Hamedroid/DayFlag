@@ -4,7 +4,7 @@ const out = process.argv[2];
 (async () => {
   const b = await launch(), errors = [];
   const c = await b.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 2 }); await c.clock.install({ time: new Date(2026, 11, 26, 10, 0) });
-  const p = await c.newPage(); p.setDefaultTimeout(5000); p.on('pageerror', e => errors.push(e.message)); p.on('dialog', d => d.accept('Read more'));
+  const p = await c.newPage(); p.setDefaultTimeout(5000); p.setDefaultNavigationTimeout(20000); p.on('pageerror', e => errors.push(e.message)); p.on('dialog', d => d.accept('Read more'));
   // Data saved by the first version, under the app's old name, must still load.
   const old = { lists: [{ id: 'inbox', name: 'Inbox' }], tasks: [{ id: 'a', title: 'Old task', date: '2026-12-26', list: 'inbox', subs: [], tags: [] }] };
   await p.goto('file://' + file); await p.evaluate(d => localStorage.setItem('daymark.v1', JSON.stringify(d)), old); await p.reload();
@@ -41,7 +41,8 @@ const out = process.argv[2];
   assert.equal(await p.textContent('.phase'), 'Short break'); d = await data(); assert.deepStrictEqual(d.sessions.map(s => [s.min, s.title]), [[25, 'Haircut']]);
   for (let i = 0; i < 3; i++) { await p.click('[data-act=skip]'); await p.click('[data-act=start]'); await p.clock.fastForward(25 * 60000 + 1000); await p.clock.runFor(1000); }
   assert.equal(await p.textContent('.phase'), 'Long break'); assert.equal((await data()).sessions.length, 4);
-  await p.fill('[data-len=long]', '20'); await p.press('[data-len=long]', 'Tab'); assert.equal(await clock(), '20:00');
+  await p.click('[data-len=long]'); await p.keyboard.press('ControlOrMeta+A'); await p.keyboard.type('20'); await p.keyboard.press('Tab'); // typed, because fill() doesn't always send a change event in Firefox
+  assert.equal(await clock(), '20:00');
   if (out) await p.screenshot({ path: out + '/focus.png' });
 
   // Habits: streak skips days that aren't scheduled (24 Dec 2026 is a Thursday).

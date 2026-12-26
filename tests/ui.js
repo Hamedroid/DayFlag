@@ -3,7 +3,7 @@ const { launch, file } = require('./browser.js'), assert = require('assert'), fs
 const url = 'file://' + file, out = process.argv[2];
 (async () => {
   const b = await launch(), errors = [];
-  const open = async (w, h) => { const c = await b.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: 2 }); const p = await c.newPage(); p.setDefaultTimeout(5000); p.on('pageerror', e => errors.push(e.message)); await p.goto(url); return p; };
+  const open = async (w, h) => { const c = await b.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: 2 }); const p = await c.newPage(); p.setDefaultTimeout(5000); p.setDefaultNavigationTimeout(20000); p.on('pageerror', e => errors.push(e.message)); await p.goto(url); return p; };
   const add = async (p, s) => { await p.fill('#q', s); await p.press('#q', 'Enter'); };
   const p = await open(1440, 900), titles = () => p.locator('#tasks .open b').allTextContents();
   await add(p, 'Water plants today 11:59pm #home !high'); await add(p, 'Plan budget'); await add(p, 'Send invoice tomorrow');

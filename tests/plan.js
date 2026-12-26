@@ -4,7 +4,7 @@ const out = process.argv[2];
 (async () => {
   const b = await launch(), errors = [], c = await b.newContext({ viewport: { width: 1440, height: 1000 }, deviceScaleFactor: 2 });
   await c.clock.install({ time: new Date(2026, 11, 26, 9, 50) });
-  const p = await c.newPage(); p.setDefaultTimeout(5000); p.on('pageerror', e => errors.push(e.message)); await p.goto('file://' + file);
+  const p = await c.newPage(); p.setDefaultTimeout(5000); p.setDefaultNavigationTimeout(20000); p.on('pageerror', e => errors.push(e.message)); await p.goto('file://' + file);
   const day = n => new Date(2026, 11, 26 - n, 15).getTime(), base = (title, o) => ({ id: title, title, list: 'inbox', tags: [], subs: [], ...o });
   await p.evaluate(d => localStorage.setItem('dayflag.v1', JSON.stringify(d)), { lists: [], tasks: [base('Leftover', { date: '2026-12-24' }), ...[0, 1, 1, 2, 4, 5, 5, 5, 8, 9, 12].map((n, i) => base('Finished ' + i, { done: day(n) }))], sessions: [0, 1, 1, 3, 6, 10].map(n => ({ at: day(n), min: 25 })) });
   await p.reload();

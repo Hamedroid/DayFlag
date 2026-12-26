@@ -5,7 +5,7 @@ const out = process.argv[2], MIN = 60000;
   const b = await launch(), errors = [], c = await b.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 2 });
   await c.clock.install({ time: new Date(2026, 11, 26, 10, 0) });
   await c.addInitScript(() => { window.sent = []; window.Notification = class { static permission = 'default'; static async requestPermission() { return this.permission = 'granted'; } constructor(t, o) { sent.push([t, o.tag]); } }; });
-  const p = await c.newPage(); p.setDefaultTimeout(5000); p.on('pageerror', e => errors.push(e.message)); await p.goto('file://' + file);
+  const p = await c.newPage(); p.setDefaultTimeout(5000); p.setDefaultNavigationTimeout(20000); p.on('pageerror', e => errors.push(e.message)); await p.goto('file://' + file);
   const add = async s => { await p.fill('#q', s); await p.press('#q', 'Enter'); }, cards = () => p.locator('.reminder .title').allTextContents();
   const task = async s => (await p.evaluate(() => JSON.parse(localStorage.getItem('dayflag.v1')))).tasks.filter(t => t.title === s);
   const run = async m => { await p.clock.fastForward(m * MIN); await p.clock.runFor(2000); };

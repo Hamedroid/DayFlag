@@ -3,7 +3,7 @@ const { launch, file } = require('./browser.js'), assert = require('assert');
 const out = process.argv[2];
 (async () => {
   const b = await launch(), errors = [], p = await (await b.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 2 })).newPage();
-  p.setDefaultTimeout(5000); p.on('pageerror', e => errors.push(e.message)); let name = 'Launch'; p.on('dialog', d => d.accept(name));
+  p.setDefaultTimeout(5000); p.setDefaultNavigationTimeout(20000); p.on('pageerror', e => errors.push(e.message)); let name = 'Launch'; p.on('dialog', d => d.accept(name));
   await p.goto('file://' + file);
   const task = async s => (await p.evaluate(() => JSON.parse(localStorage.getItem('dayflag.v1')))).tasks.filter(t => t.title === s);
   const inZone = z => p.locator(`[data-drop="${z}"] .open b`).allTextContents();

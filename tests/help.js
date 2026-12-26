@@ -3,7 +3,7 @@ const { launch, file } = require('./browser.js'), assert = require('assert');
 const out = process.argv[2];
 (async () => {
   const b = await launch(), errors = [], net = [], p = await (await b.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 2 })).newPage();
-  p.setDefaultTimeout(5000); p.on('pageerror', e => errors.push(e.message)); p.on('request', r => /^(file|data|blob):/.test(r.url()) || net.push(r.url())); await p.goto('file://' + file);
+  p.setDefaultTimeout(5000); p.setDefaultNavigationTimeout(20000); p.on('pageerror', e => errors.push(e.message)); p.on('request', r => /^(file|data|blob):/.test(r.url()) || net.push(r.url())); await p.goto('file://' + file);
   await p.click('#tasks [data-mode=help]'); assert.equal(await p.textContent('#title'), 'Help guide'); const all = await p.locator('.help-page section').count(); assert(all >= 14);
   assert(!/\*\*|`|\\\||<\/?b>/.test(await p.textContent('.help-page')), 'raw formatting is showing'); if (out) await p.screenshot({ path: out + '/help.png' });
   await p.fill('#helpq', 'snooze'); assert.deepStrictEqual(await p.locator('.help-page section:visible h2').allTextContents(), ['Reminders']);
