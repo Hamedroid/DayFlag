@@ -8,7 +8,7 @@ A task manager that runs in your browser from a single file. No account, no serv
 
 ## Try it
 
-Download [`dayflag.html`](dayflag.html) and open it in your browser. That's the whole app.
+**[Open the live demo](https://hamedroid.github.io/DayFlag/)**, or download [`dayflag.html`](https://github.com/Hamedroid/DayFlag/raw/main/dayflag.html) and open it in your browser. That's the whole app.
 
 Your tasks are saved only in the browser you use, so download a backup now and then. Press `?` in the app for help, or read the [help guide](docs/GUIDE.md).
 
