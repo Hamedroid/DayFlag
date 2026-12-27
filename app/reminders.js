@@ -21,9 +21,9 @@ function syncReminder(t) {
   if (t.remind !== null && !opts.includes(t.remind)) opts.push(t.remind);
   s.innerHTML = '<option value="">None</option>' + opts.map(m => `<option value="${m}">${remindLabel(t, m)}</option>`).join('');
   s.value = t.remind ?? ''; s.disabled = !t.date;
-  const perm = 'Notification' in window ? Notification.permission : 'none', late = t.remind !== null && !t.done && !t.ring && !t.snooze && remindAt(t) <= Date.now();
+  const perm = android ? android.notifications() : 'Notification' in window ? Notification.permission : 'none', late = t.remind !== null && !t.done && !t.ring && !t.snooze && remindAt(t) <= Date.now();
   $('#notify').innerHTML = t.remind === null ? '' : (late ? 'This reminder time has passed. ' : '') + (perm === 'default' ? '<button data-act="notify">Allow system notifications</button>'
-    : perm === 'granted' ? 'Rings while Dayflag is open.' : 'Shows inside Dayflag while it is open. System notifications are off.');
+    : perm === 'granted' ? (android ? 'Rings even when Dayflag is closed.' : 'Rings while Dayflag is open.') : 'Shows inside Dayflag while it is open. System notifications are off.');
 }
 function renderReminders() {
   $('#reminders').innerHTML = db.tasks.filter(t => t.ring && !t.done).map(t => `<div class="reminder" data-remind="${esc(t.id)}"><button class="title" data-act="showtask">${esc(t.title)}</button>
@@ -35,7 +35,7 @@ function checkReminders() {
   for (const t of due) {
     t.ring = true; t.snooze = 0; if (t.remind !== null) t.fired = remindAt(t);
     // The tag stops two open tabs from showing the same notification twice.
-    try { if (Notification.permission === 'granted') new Notification(t.title, { body: `${dateLabel(t.date)} ${t.time}`, tag: t.id }).onclick = () => window.focus(); } catch {}
+    try { if (!android && Notification.permission === 'granted') new Notification(t.title, { body: `${dateLabel(t.date)} ${t.time}`, tag: t.id }).onclick = () => window.focus(); } catch {}
   }
   save(); renderReminders(); chime();
 }
@@ -45,9 +45,9 @@ Object.assign(ACTS, {
   snooze(b) { const t = ringing(b); t.ring = false; t.snooze = Date.now() + 600000; save(); renderReminders(); toast('Snoozed for 10 minutes'); },
   dismiss(b) { ringing(b).ring = false; save(); renderReminders(); },
   showtask(b) { const t = ringing(b); go('all'); selected = t.id; render(); },
-  async notify() { try { await Notification.requestPermission(); } catch {} const t = db.tasks.find(x => x.id === selected); if (t) syncReminder(t); },
+  async notify() { if (android) return android.askNotifications(); try { await Notification.requestPermission(); } catch {} const t = db.tasks.find(x => x.id === selected); if (t) syncReminder(t); },
 });
 // Browsers only allow sound after the person has clicked or typed something.
 for (const ev of ['pointerdown', 'keydown']) document.addEventListener(ev, () => { try { audio ||= new AudioContext(); } catch {} }, { once: true });
-load(); applyTheme(); render(); tick(); checkReminders();
+load(); applyTheme(); render(); tick(); checkReminders(); syncAlarms();
 setInterval(tick, 500); setInterval(checkReminders, 1000);

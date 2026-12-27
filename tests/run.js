@@ -1,6 +1,6 @@
 // Runs the browser tests side by side. Run: node tests/run.js
 const { spawn } = require('child_process'), path = require('path'), os = require('os');
-const queue = ['ui', 'extras', 'boards', 'reminders', 'plan', 'help']; let failed = 0;
+const queue = ['ui', 'extras', 'boards', 'reminders', 'plan', 'help', 'phone']; let failed = 0;
 const next = () => {
   const s = queue.shift(); if (!s) return;
   const p = spawn(process.execPath, [path.join(__dirname, s + '.js')], { stdio: ['ignore', 'pipe', 'pipe'] }), timer = setTimeout(() => p.kill(), 120000); let text = '';

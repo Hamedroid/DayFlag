@@ -32,7 +32,6 @@ Your tasks are saved only in the browser you use, so download a backup now and t
 
 - There is no sync between devices and no shared lists.
 - Reminders ring only while Dayflag is open.
-- Dragging needs a mouse. On a phone, use the task's details instead.
 
 ## Work on it
 

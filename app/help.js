@@ -1,5 +1,5 @@
 // Help screen. The text is docs/GUIDE.md, copied into guide.js by build.py.
-const inline = s => esc(s).replace(/`([^`]+)`/g, '<code>$1</code>').replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>');
+const inline = s => esc(s).replace(/`([^`]+)`/g, '<code>$1</code>').replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>').replace(/\[([^\]]+)\]\((https:[^)]+)\)/g, android ? '$1 ($2)' : '<a href="$2" target="_blank" rel="noopener">$1</a>');
 function guideHtml(md) {
   const cells = l => l.replace(/\\\|/g, '\u0001').split('|').slice(1, -1).map(c => inline(c.trim().replace(/\u0001/g, '|')));
   return md.trim().split(/\n\n+/).map(block => {

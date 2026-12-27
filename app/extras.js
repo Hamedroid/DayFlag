@@ -46,7 +46,7 @@ function renderCalendar() {
   }).join('')}</div>`;
   const list = by[calDay];
   $('#tasks').innerHTML = `<h2>${esc(dateLabel(calDay))} <small>${list.length}</small></h2><ul>${list.map(({ t, ghost }) => ghost
-    ? `<li class="ghost" data-id="${esc(t.id)}"><button class="open"><b>↻ ${esc(t.title)}</b><span class="meta">Upcoming repeat</span></button><time>${t.time}</time></li>` : row(t)).join('')}</ul>${list.length ? '' : '<p class="empty">Nothing planned for this day.</p>'}`;
+    ? `<li class="ghost" data-id="${esc(t.id)}"><button class="open"><b>↻ ${esc(t.title)}</b><span class="meta">Upcoming repeat</span></button><time>${t.time}</time></li>` : row(t, false, !t.done && t.date === calDay)).join('')}</ul>${list.length ? '' : '<p class="empty">Nothing planned for this day.</p>'}`;
 }
 function moveCal(n) {
   const d = at(calDay);
@@ -58,10 +58,10 @@ $('#page').addEventListener('click', e => {
 });
 let dragged = null, dragOffset = 0;
 const dropCell = e => dragged && e.target.closest('.cell,[data-drop]');
-$('#page').addEventListener('dragstart', e => { dragged = e.target.dataset?.task || null; dragOffset = e.target.matches?.('.block') ? e.clientY - e.target.getBoundingClientRect().top : 0; if (dragged) { e.dataTransfer.setData('text/plain', dragged); e.dataTransfer.effectAllowed = 'move'; } });
-$('#page').addEventListener('dragover', e => { const c = dropCell(e); if (c) { e.preventDefault(); $('#page .drop')?.classList.remove('drop'); c.classList.add('drop'); } });
-$('#page').addEventListener('dragend', () => { dragged = null; $('#page .drop')?.classList.remove('drop'); });
-$('#page').addEventListener('drop', e => {
+$('.main').addEventListener('dragstart', e => { dragged = e.target.dataset?.task || null; dragOffset = e.target.matches?.('.block') ? e.clientY - e.target.getBoundingClientRect().top : 0; if (dragged) { e.dataTransfer.setData('text/plain', dragged); e.dataTransfer.effectAllowed = 'move'; } });
+$('.main').addEventListener('dragover', e => { const c = dropCell(e); if (c) { e.preventDefault(); $('#page .drop')?.classList.remove('drop'); c.classList.add('drop'); } });
+$('.main').addEventListener('dragend', () => { dragged = null; $('#page .drop')?.classList.remove('drop'); });
+$('.main').addEventListener('drop', e => {
   const c = dropCell(e), t = db.tasks.find(x => x.id === dragged); dragged = null; if (!c || !t) return;
   e.preventDefault(); if (c.dataset.drop) return dropOn(t, c.dataset.drop, e, c);
   const { date, anchor } = t; if (date === c.dataset.day) return renderTasks();
@@ -94,7 +94,7 @@ function chime() {
 function finishPhase() {
   const f = db.focus;
   // Another open tab may have finished this same session already.
-  try { const saved = JSON.parse(localStorage.getItem(KEY))?.focus; if (saved && saved.endsAt !== f.endsAt) { load(); return render(); } } catch {}
+  try { const saved = JSON.parse(store.getItem(KEY))?.focus; if (saved && saved.endsAt !== f.endsAt) { load(); return render(); } } catch {}
   const was = f.phase;
   if (was === 'focus') {
     db.sessions.push({ at: f.endsAt, min: f.len.focus, title: db.tasks.find(t => t.id === f.task)?.title || '', task: f.task });

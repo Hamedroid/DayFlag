@@ -7,7 +7,7 @@ Dayflag is a task manager that runs entirely in your browser. There is no accoun
 1. On the Tasks screen, type `Pay rent tomorrow 5pm` in the box at the top and press Enter.
 2. Click the task to open its details, where you can add subtasks, notes, a reminder and more.
 3. Tick the circle when it's done. If you tick the wrong one, choose Undo at the bottom of the screen.
-4. Click the download icon now and then to save a backup. Your tasks are stored only in this browser.
+4. Click the download icon now and then to save a backup. Your tasks are stored only in this browser. On a phone, the download icon is in the command bar, as Download a backup.
 
 The icons on the left (along the top on a phone) switch between screens:
 
@@ -115,13 +115,14 @@ Finished tasks never appear in filters. Someday tasks appear only if the filter 
 
 **How arranging works:** tasks due that day go first, then by priority, then by deadline. Tasks that already have a time never move. For today, it starts from the current time. Tasks that don't fit stay in the list without a time.
 
-With a mouse, you can also drag a task onto the timeline, move it to another time, or drag it back to the list to remove the time. Set your working hours in the box at the top.
+You can also drag a task onto the timeline, move it to another time, or drag it back to the list to remove the time. Set your working hours in the box at the top. On a phone, the timeline is below the list: hold the task near the bottom of the screen and the page scrolls to it.
 
 ## Calendar
 
 - Switch between Month and Week, and use the arrows to move.
 - Click a day to see its tasks below, then add one in the box.
-- Drag a task to another day. On a phone, change the date in its details.
+- Drag a task to another day. On a phone, drag it from the list under the month.
+- **To drag on a touch screen,** press and hold the task until it lifts, then move your finger.
 - Tasks with a dashed edge are future repeats. They become real tasks when you finish the one before.
 - A flag marks a deadline.
 
@@ -138,7 +139,7 @@ With a mouse, you can also drag a task onto the timeline, move it to another tim
 | Urgent, not important | Low |
 | Neither | None |
 
-On a phone, change the column or priority in the task's details.
+On a touch screen, press and hold a card to drag it. You can also change the column or priority in the task's details.
 
 ## Focus timer
 
@@ -204,7 +205,7 @@ Clearing your browser's site data deletes your tasks. Private windows forget the
 | No sound | Click anywhere in Dayflag once. Browsers block sound until you do. |
 | A reminder didn't ring | Dayflag was closed, or its time had already passed when you set it. |
 | Arrange my day does nothing | Your working hours may be over or full. Change them, or plan tomorrow. |
-| I can't drag on my phone | Dragging needs a mouse. Change the date, column or priority in the task's details. |
+| I can't drag on my phone | Press and hold the task for half a second before you move. |
 | A word was taken out of my task | Dayflag read it as a date or time. Correct the title in the task's details. |
 
 **Not available yet:** sync between devices, shared lists, reminders while Dayflag is closed, and connections to email or other calendars.

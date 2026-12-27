@@ -6,6 +6,7 @@ Plain HTML, CSS and JavaScript, with no framework or packages. The scripts share
 |---|---|
 | `app/parse.js` | Quick add parser and date helpers. No page access. |
 | `app/query.js` | Filter language and the day arranger. No page access. |
+| `app/platform.js` | Where data is kept. Lets the same page run inside a phone app, which this repository doesn't include. |
 | `app/app.js` | Data, saving, the Tasks screen, task details, undo, keyboard |
 | `app/extras.js` | Screen switching, calendar, focus timer, habits |
 | `app/boards.js` | Board and priority matrix |
@@ -13,6 +14,7 @@ Plain HTML, CSS and JavaScript, with no framework or packages. The scripts share
 | `app/palette.js` | Command bar |
 | `app/guide.js` | The help text. Generated from `docs/GUIDE.md`; don't edit it. |
 | `app/help.js` | Help screen |
+| `app/touch.js` | Dragging by touch |
 | `app/reminders.js` | Reminders. Loaded last, so it also starts the app. |
 
 ## How it works

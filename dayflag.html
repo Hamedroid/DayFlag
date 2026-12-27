@@ -67,6 +67,7 @@ body[data-mode=board]:not(.has-detail) .detail,body[data-mode=matrix]:not(.has-d
 #cmd{width:min(600px,calc(100vw - 24px));margin:12vh auto auto;padding:0;border:1px solid var(--line);border-radius:14px;background:var(--bg);color:var(--ink);box-shadow:0 20px 70px #0006;overflow:hidden}#cmd::backdrop{background:#0005}#cmdq{width:100%;border:0!important;border-bottom:1px solid var(--line)!important;border-radius:0!important;padding:15px 18px!important;font-size:17px!important;outline:0}#cmdlist{max-height:50vh;overflow:auto;padding:6px}#cmdlist li{display:flex;justify-content:space-between;gap:14px;padding:8px 12px;border-radius:8px;cursor:pointer}#cmdlist span{overflow-wrap:anywhere}#cmdlist small{color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:50%}#cmdlist [aria-selected=true]{background:var(--sel)}
 @media(max-width:900px){.plan{grid-template-columns:minmax(0,1fr)}}@media(max-width:700px){.filterform{grid-template-columns:1fr}.rail .wide-only{display:none}#cmd{margin-top:16px}}
 .link{color:var(--accent);text-decoration:underline}.help-page{max-width:780px}.help-page>input{width:100%;font-size:16px;padding:10px 12px}.help-page nav{display:flex;flex-wrap:wrap;gap:6px;margin:12px 0 4px}.help-page nav button{border:1px solid var(--line);border-radius:20px;font-size:13px;padding:4px 12px}.help-page section{outline:0;scroll-margin-top:12px;border-top:1px solid var(--line);padding:6px 0 14px;margin-top:18px}.help-page h2{font-size:19px;color:var(--ink);margin:14px 0 8px}.help-page p,.help-page li{line-height:1.6}.help-page p{margin:10px 0}.help-page section ul{list-style:disc;padding-left:22px}.help-page ol{padding-left:22px}.scroll{overflow-x:auto}.help-page table{border-collapse:collapse;width:100%;margin:12px 0;font-size:14px}.help-page th,.help-page td{text-align:left;vertical-align:top;padding:7px 12px 7px 0;border-bottom:1px solid var(--line)}.help-page th{color:var(--mute);font-weight:600}.help-page code{font-size:13px}
+[draggable=true]{-webkit-touch-callout:none}@media(pointer:coarse){[draggable=true]{-webkit-user-select:none;user-select:none}}.ghosted{position:fixed!important;margin:0!important;z-index:20;pointer-events:none;opacity:.9;list-style:none;background:var(--bg)!important;border-radius:8px;box-shadow:0 8px 24px #0005;overflow:hidden}
 </style>
 </head>
 <body>
@@ -252,6 +253,40 @@ function arrange(tasks, { day, start, end, from = 0 }) {
 }
 if (typeof module !== 'undefined') module.exports = { compileFilter, arrange };
 </script>
+<script>// What differs between a browser and the Android app. The app provides DayflagAndroid;
+// in a browser it doesn't exist.
+const android = globalThis.DayflagAndroid || null;
+const store = {
+  getItem: k => android ? android.load(k) ?? null : localStorage.getItem(k),
+  setItem(k, v) { if (!android) localStorage.setItem(k, v); else if (!android.save(k, v)) throw new Error('not saved'); },
+};
+// Tells Android what should ring next, so it can do so while Dayflag is closed.
+function syncAlarms() {
+  if (!android) return;
+  const now = Date.now(), items = [];
+  for (const t of db.tasks) {
+    if (t.done || t.ring) continue;
+    const planned = t.remind !== null && t.date ? remindAt(t) : 0, at = t.snooze || (t.fired === planned ? 0 : planned);
+    if (at > now) items.push({ id: t.id, title: t.title, text: `${dateLabelAt(t.date, at)} ${t.time}`.trim(), at, wall: !t.snooze });
+  }
+  const f = db.focus;
+  if (f.running && f.endsAt > now) items.push({ id: 'focus', title: f.phase === 'focus' ? 'Focus session finished' : 'Break over', text: f.phase === 'focus' ? 'Time for a break.' : 'Ready to focus?', at: f.endsAt, wall: false });
+  android.schedule(JSON.stringify(items));
+}
+// "Today" must be right on the day it rings, not on the day it was set.
+const dateLabelAt = (date, at) => !date ? '' : date === iso(new Date(at)) ? 'Today' : date === iso(addDays(new Date(at), 1)) ? 'Tomorrow' : new Date(date + 'T00:00').toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' });
+// The phone's back button. Returns false when there is nothing left to close, and the app goes away.
+function androidBack() {
+  if ($('#cmd').open) $('#cmd').close();
+  else if (document.body.classList.contains('menu')) document.body.classList.remove('menu');
+  else if (selected) ACTS.close();
+  else if (mode !== 'tasks') setMode('tasks');
+  else return false;
+  return true;
+}
+// Called by Android after the notification permission changes.
+function androidChanged() { const t = db.tasks.find(x => x.id === selected); if (t) syncReminder(t); }
+</script>
 <script>const KEY = 'dayflag.v1';
 const OLD_KEY = 'daymark.v1'; // the app's first name; tasks saved under it still load
 const COLORS = ['#1f6f5c', '#d9653b', '#7b5ea7', '#2d7fb8', '#c99a1c', '#b8436a'];
@@ -307,15 +342,16 @@ function clean(d) {
 }
 function load() {
   let raw = null;
-  try { raw = localStorage.getItem(KEY) ?? localStorage.getItem(OLD_KEY); if (raw) db = clean(JSON.parse(raw)); }
+  try { raw = store.getItem(KEY) ?? store.getItem(OLD_KEY); if (raw) db = clean(JSON.parse(raw)); }
   catch (e) {
-    try { if (raw) localStorage.setItem(KEY + '.damaged', raw); } catch {}
+    try { if (raw) store.setItem(KEY + '.damaged', raw); } catch {}
     toast('Saved data could not be read. A copy was kept.');
   }
 }
 function save() {
-  try { localStorage.setItem(KEY, JSON.stringify(db)); saveOk = true; }
-  catch { if (saveOk) toast('This browser is not saving changes. Download a backup.'); saveOk = false; }
+  try { store.setItem(KEY, JSON.stringify(db)); saveOk = true; }
+  catch { if (saveOk) toast(`This ${android ? 'phone' : 'browser'} is not saving changes. Download a backup.`); saveOk = false; }
+  syncAlarms();
 }
 function toast(msg, undo) {
   const el = $('#toast'); el.innerHTML = `<span>${esc(msg)}</span>${undo ? '<button>Undo</button>' : ''}`; el.className = 'show';
@@ -395,11 +431,11 @@ function renderTasks() {
     || `<p class="empty">${query ? 'No tasks match your search.' : view === 'done' ? 'Finished tasks will show up here.' : filterOf(view) ? 'No open tasks match this filter.' : view === 'someday' ? 'Ideas you are not ready to schedule go here. End a new task with the word someday.' : 'Nothing here. Add a task above.'}</p>${db.tasks.length || query ? '' : '<p class="empty"><button data-mode="help" class="link">New here? Open the help guide</button></p>'}`;
 }
 // Cards can be dragged. They use role=button because Firefox won't drag a real button.
-function row(t, card) {
+function row(t, card, drag = card) {
   const n = t.subs.length, l = listOf(t.list);
-  return `<li class="${t.id === selected ? 'sel ' : ''}${t.done ? 'done' : ''}" data-id="${esc(t.id)}" ${card ? `data-task="${esc(t.id)}" draggable="true"` : ''}>
+  return `<li class="${t.id === selected ? 'sel ' : ''}${t.done ? 'done' : ''}" data-id="${esc(t.id)}" ${drag ? `data-task="${esc(t.id)}" draggable="true"` : ''}>
     <input type="checkbox" class="p${t.priority}" data-check ${t.done ? 'checked' : ''} aria-label="Complete ${esc(t.title)}">
-    ${card ? '<div role="button" tabindex="0" class="open">' : '<button class="open">'}<b>${esc(t.title)}</b><span class="meta">${l.id !== view && l.id !== 'inbox' ? `<em>${esc(l.name)}</em>` : ''}${n ? `<em>${t.subs.filter(s => s.done).length}/${n}</em>` : ''}${t.repeat ? `<em>↻ ${repeatLabel(t.repeat)}</em>` : ''}${t.remind === null || t.done ? '' : `<em>⏰ ${remindLabel(t, t.remind)}</em>`}${t.deadline && !t.done ? `<em class="${t.deadline < today() ? 'late' : ''}">⚑ Due ${esc(dateLabel(t.deadline))}</em>` : ''}${t.est ? `<em>~${dur(t.est)}</em>` : ''}${t.tags.map(x => `<em>#${esc(x)}</em>`).join('')}</span>${card ? '</div>' : '</button>'}
+    ${drag ? '<div role="button" tabindex="0" class="open">' : '<button class="open">'}<b>${esc(t.title)}</b><span class="meta">${l.id !== view && l.id !== 'inbox' ? `<em>${esc(l.name)}</em>` : ''}${n ? `<em>${t.subs.filter(s => s.done).length}/${n}</em>` : ''}${t.repeat ? `<em>↻ ${repeatLabel(t.repeat)}</em>` : ''}${t.remind === null || t.done ? '' : `<em>⏰ ${remindLabel(t, t.remind)}</em>`}${t.deadline && !t.done ? `<em class="${t.deadline < today() ? 'late' : ''}">⚑ Due ${esc(dateLabel(t.deadline))}</em>` : ''}${t.est ? `<em>~${dur(t.est)}</em>` : ''}${t.tags.map(x => `<em>#${esc(x)}</em>`).join('')}</span>${drag ? '</div>' : '</button>'}
     <time class="${!t.done && t.date && t.date < today() ? 'late' : ''}">${t.date ? (t.date === today() && t.time ? '' : dateLabel(t.date)) + ' ' + t.time : ''}</time></li>`;
 }
 function renderDetail() {
@@ -464,6 +500,7 @@ const ACTS = {
     db.theme = dark ? 'light' : 'dark'; applyTheme(); save();
   },
   export() {
+    if (android) return android.exportFile(`dayflag-${today()}.json`);
     const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(db, null, 2)], { type: 'application/json' }));
     a.download = `dayflag-${today()}.json`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
   },
@@ -507,7 +544,7 @@ $('#page').addEventListener('input', e => {
 // New tasks go to the day being looked at in Calendar and Plan.
 const addDay = () => mode === 'calendar' ? calDay : mode === 'plan' ? planDay : '';
 function go(v) { mode = 'tasks'; view = v; query = $('#search').value = ''; selected = null; document.body.classList.remove('menu'); render(); }
-function applyTheme() { db.theme ? document.documentElement.dataset.theme = db.theme : delete document.documentElement.dataset.theme; }
+function applyTheme() { db.theme ? document.documentElement.dataset.theme = db.theme : delete document.documentElement.dataset.theme; android?.theme(db.theme); }
 
 document.addEventListener('click', e => {
   const b = e.target.closest('button,[role=button]'); if (!b) return;
@@ -634,7 +671,7 @@ function renderCalendar() {
   }).join('')}</div>`;
   const list = by[calDay];
   $('#tasks').innerHTML = `<h2>${esc(dateLabel(calDay))} <small>${list.length}</small></h2><ul>${list.map(({ t, ghost }) => ghost
-    ? `<li class="ghost" data-id="${esc(t.id)}"><button class="open"><b>↻ ${esc(t.title)}</b><span class="meta">Upcoming repeat</span></button><time>${t.time}</time></li>` : row(t)).join('')}</ul>${list.length ? '' : '<p class="empty">Nothing planned for this day.</p>'}`;
+    ? `<li class="ghost" data-id="${esc(t.id)}"><button class="open"><b>↻ ${esc(t.title)}</b><span class="meta">Upcoming repeat</span></button><time>${t.time}</time></li>` : row(t, false, !t.done && t.date === calDay)).join('')}</ul>${list.length ? '' : '<p class="empty">Nothing planned for this day.</p>'}`;
 }
 function moveCal(n) {
   const d = at(calDay);
@@ -646,10 +683,10 @@ $('#page').addEventListener('click', e => {
 });
 let dragged = null, dragOffset = 0;
 const dropCell = e => dragged && e.target.closest('.cell,[data-drop]');
-$('#page').addEventListener('dragstart', e => { dragged = e.target.dataset?.task || null; dragOffset = e.target.matches?.('.block') ? e.clientY - e.target.getBoundingClientRect().top : 0; if (dragged) { e.dataTransfer.setData('text/plain', dragged); e.dataTransfer.effectAllowed = 'move'; } });
-$('#page').addEventListener('dragover', e => { const c = dropCell(e); if (c) { e.preventDefault(); $('#page .drop')?.classList.remove('drop'); c.classList.add('drop'); } });
-$('#page').addEventListener('dragend', () => { dragged = null; $('#page .drop')?.classList.remove('drop'); });
-$('#page').addEventListener('drop', e => {
+$('.main').addEventListener('dragstart', e => { dragged = e.target.dataset?.task || null; dragOffset = e.target.matches?.('.block') ? e.clientY - e.target.getBoundingClientRect().top : 0; if (dragged) { e.dataTransfer.setData('text/plain', dragged); e.dataTransfer.effectAllowed = 'move'; } });
+$('.main').addEventListener('dragover', e => { const c = dropCell(e); if (c) { e.preventDefault(); $('#page .drop')?.classList.remove('drop'); c.classList.add('drop'); } });
+$('.main').addEventListener('dragend', () => { dragged = null; $('#page .drop')?.classList.remove('drop'); });
+$('.main').addEventListener('drop', e => {
   const c = dropCell(e), t = db.tasks.find(x => x.id === dragged); dragged = null; if (!c || !t) return;
   e.preventDefault(); if (c.dataset.drop) return dropOn(t, c.dataset.drop, e, c);
   const { date, anchor } = t; if (date === c.dataset.day) return renderTasks();
@@ -682,7 +719,7 @@ function chime() {
 function finishPhase() {
   const f = db.focus;
   // Another open tab may have finished this same session already.
-  try { const saved = JSON.parse(localStorage.getItem(KEY))?.focus; if (saved && saved.endsAt !== f.endsAt) { load(); return render(); } } catch {}
+  try { const saved = JSON.parse(store.getItem(KEY))?.focus; if (saved && saved.endsAt !== f.endsAt) { load(); return render(); } } catch {}
   const was = f.phase;
   if (was === 'focus') {
     db.sessions.push({ at: f.endsAt, min: f.len.focus, title: db.tasks.find(t => t.id === f.task)?.title || '', task: f.task });
@@ -957,10 +994,10 @@ $('#cmdlist').addEventListener('click', e => { const li = e.target.closest('[dat
 $('#cmd').addEventListener('click', e => { if (e.target.id === 'cmd') e.target.close(); });
 </script>
 <script>// Generated from docs/GUIDE.md by build.py. Do not edit.
-const GUIDE = "# Dayflag help guide\n\n## Start here\n\nDayflag is a task manager that runs entirely in your browser. There is no account and nothing to install: open `dayflag.html` and start typing.\n\n1. On the Tasks screen, type `Pay rent tomorrow 5pm` in the box at the top and press Enter.\n2. Click the task to open its details, where you can add subtasks, notes, a reminder and more.\n3. Tick the circle when it's done. If you tick the wrong one, choose Undo at the bottom of the screen.\n4. Click the download icon now and then to save a backup. Your tasks are stored only in this browser.\n\nThe icons on the left (along the top on a phone) switch between screens:\n\n| Screen | Use it to |\n|---|---|\n| Tasks | See your lists, tags and filters |\n| Plan my day | Decide what fits into today or tomorrow |\n| Calendar | See a month or a week, and move tasks between days |\n| Board | Move a list's tasks through columns |\n| Priority matrix | Sort tasks by how urgent and important they are |\n| Focus timer | Work in timed sessions with breaks |\n| Habits | Tick off daily habits and count down to dates |\n| Statistics | See what you've finished |\n\n## Add tasks quickly\n\nWrite a task the way you'd say it. Dayflag picks out the details and shows what it understood under the box before you press Enter.\n\n| Type this | The task becomes | What is set |\n|---|---|---|\n| `Pay rent tomorrow 5pm #home !high` | Pay rent | Tomorrow at 17:00, tag, high priority |\n| `Call Sam at 9am` | Call Sam | Next time it's 09:00 |\n| `Review budget in 2 weeks` | Review budget | Date in two weeks |\n| `Trip Jan 5` | Trip | Next 5 January |\n| `Standup every weekday 9am` | Standup | Repeats Monday to Friday |\n| `Water plants every 3 days` | Water plants | Repeats every three days |\n| `Submit report by Friday` | Submit report | Deadline on Friday |\n| `Draft slides tomorrow ~45m` | Draft slides | Tomorrow, 45 minute estimate |\n| `Read contract for 2 hours` | Read contract | 2 hour estimate |\n| `Meeting 11am remind me 10 min before` | Meeting | Reminder at 10:50 |\n| `Remind me to call Ana 5pm` | Call Ana | Reminder at 17:00 |\n| `Learn piano someday` | Learn piano | Goes to Someday |\n\n- **Dates:** `today`, `tomorrow`, a weekday such as `monday`, `next week`, `in 3 days`, `Jan 5` or `2027-01-05`.\n- **Weekdays** mean the next one. On a Friday, `friday` means a week from today.\n- **Times:** `5pm`, `5:30pm` or `17:30`. A time without a date means today, or tomorrow if that time has passed.\n- **Priority:** `!high`, `!medium` or `!low`.\n- **Tags:** `#` and a word, as many as you like.\n- **Where it goes:** a task joins the list you're looking at. In Today it's dated today, and in Calendar or Plan it gets the day you've chosen.\n\n## Task details\n\nClick any task to open its details. Changes save as you type.\n\n- **Date and time:** when you plan to do it.\n- **Deadline:** the last day it can be done. It can differ from the date. A task with a deadline shows up in Today once the deadline arrives, even if you planned it for later.\n- **Estimate:** how many minutes it should take. Plan my day uses this.\n- **Priority:** colors the circle and decides the box in the priority matrix.\n- **Repeat and interval:** every day, weekday, week, month or year. The interval 2 with \"Every week\" means every two weeks.\n- **Reminder:** see Reminders below.\n- **Board column:** the task's place on its list's board.\n- **Subtasks:** smaller steps. The list shows how many are done, such as 1/3.\n- **Focus:** opens the focus timer with this task chosen.\n- **Someday:** parks the task without a date.\n\n**Repeating tasks:** finishing one keeps it in Completed and adds the next. If you're late, Dayflag skips the dates you missed. A task on the 31st uses the last day of shorter months, then returns to the 31st.\n\n## Lists, tags and Someday\n\n- **Inbox** holds tasks that aren't in a list.\n- **New list:** click + beside Lists. Open a list to rename or delete it. Deleting a list moves its tasks to Inbox.\n- **Tags** appear in the sidebar while an open task uses them.\n- **Someday** is for ideas you aren't ready to schedule. They stay out of All tasks until you give them a date or choose Not someday.\n- **Completed** keeps everything you've finished. Untick a task there to reopen it.\n- **Search** looks through titles, notes, tags and subtasks, including finished tasks.\n- **On a phone,** the menu icon at the top left opens your lists.\n\n## Filters\n\nA filter is a saved search that stays up to date. Click + beside Filters, name it, and write what to show. Results appear as you type.\n\n| Write | To find tasks that |\n|---|---|\n| `today` | Are planned or due today |\n| `tomorrow` | Are planned or due tomorrow |\n| `overdue` | Have a date or deadline in the past |\n| `next 7 days` | Fall within the next 7 days, today included |\n| `no date` | Have no date and no deadline |\n| `deadline` | Have a deadline |\n| `high` | Are high priority (also `medium`, `low` and `no priority`) |\n| `#home` | Have the tag home |\n| `@Work` | Are in the list called Work |\n| `under 30 min` | Are estimated at less than 30 minutes |\n| `no estimate` | Have no estimate |\n| `repeating` | Repeat |\n| `reminder` | Have a reminder |\n| `someday` | Are parked in Someday |\n| `invoice` | Contain that word in the title or notes |\n\nCombine them with `&` (and), `|` (or), `!` (not) and brackets:\n\n- `today & high` finds today's most important tasks.\n- `overdue | (next 3 days & high)` finds what needs attention.\n- `under 30 min & !#home` finds quick jobs that aren't tagged home.\n\nFinished tasks never appear in filters. Someday tasks appear only if the filter says `someday`.\n\n## Plan my day\n\n1. Choose Today or Tomorrow.\n2. Deal with **Left over** tasks from earlier days. Move all to today brings them forward.\n3. Add tasks from **Could do**, or type new ones in the box below.\n4. Give each task an estimate. The bar shows how much of your working hours is planned and warns you when it's too much. A task without an estimate counts as 30 minutes.\n5. Choose **Arrange my day** to give the remaining tasks a time.\n\n**How arranging works:** tasks due that day go first, then by priority, then by deadline. Tasks that already have a time never move. For today, it starts from the current time. Tasks that don't fit stay in the list without a time.\n\nWith a mouse, you can also drag a task onto the timeline, move it to another time, or drag it back to the list to remove the time. Set your working hours in the box at the top.\n\n## Calendar\n\n- Switch between Month and Week, and use the arrows to move.\n- Click a day to see its tasks below, then add one in the box.\n- Drag a task to another day. On a phone, change the date in its details.\n- Tasks with a dashed edge are future repeats. They become real tasks when you finish the one before.\n- A flag marks a deadline.\n\n## Board and priority matrix\n\n**Board:** each list has its own board. Choose the list at the top. Drag cards between columns, and drop one on Done to finish it. You can add, rename and delete columns. Deleting a column moves its tasks to the first one. Done shows the latest 20 tasks.\n\n**Priority matrix:** shows open tasks from every list in four boxes. Dragging a task to another box changes its priority and nothing else.\n\n| Box | Priority |\n|---|---|\n| Urgent and important | High |\n| Important, not urgent | Medium |\n| Urgent, not important | Low |\n| Neither | None |\n\nOn a phone, change the column or priority in the task's details.\n\n## Focus timer\n\nChoose a task if you like, then press Start. After each 25 minute session comes a 5 minute break, with a 15 minute break after every fourth session. Each one starts when you press Start. You can change all three lengths while the timer is stopped.\n\nThe timer keeps time if you reload the page or switch tabs. Only finished focus sessions are counted. A task's details show the focus time you've spent on it.\n\n## Habits and countdowns\n\n**Habits:** name the habit, choose its days and add it. Tick off any of the last seven days. Your streak counts scheduled days in a row, so days off don't break it, and today doesn't count against you until it's over.\n\n**Countdowns:** add a name and a date to see the days to go, or the days since. Tick Every year for birthdays and anniversaries.\n\n## Statistics\n\nSee what you finished today and over 7 days, your focus time, and how many days in a row you've finished something. The charts cover the last 14 days. Point at a bar for its details, or open the table below it.\n\nDeleting a finished task removes it from the statistics.\n\n## Reminders\n\nChoose a reminder in a task's details, or type one when adding the task. If a task has a date but no time, reminders count from 09:00.\n\nWhen it's time, a card appears with a sound. Complete the task, snooze it for 10 minutes, or dismiss it. The card stays until you choose.\n\n- **Dayflag must be open.** Reminders you miss while it's closed appear when you next open it.\n- If Dayflag is in a background tab, a reminder can come a little late.\n- For notifications outside the page, open a task with a reminder and choose Allow system notifications. Some browsers don't allow this for a page opened as a file.\n\n## Command bar and keyboard\n\nPress Ctrl+K (⌘K on a Mac), or the last icon in the main group, and type what you want: a screen, a list, a task or a command such as `priority high`. Commands for a task apply to the one that's open. If nothing matches, Enter adds what you typed as a new task.\n\n| Key | What it does |\n|---|---|\n| Ctrl+K or ⌘K | Open the command bar |\n| N | Jump to the add box |\n| / | Search |\n| ? | Open this guide |\n| Esc | Close the open task |\n| Enter | Add the task, or run the chosen command |\n\nOn a phone, the command bar is also where you find light and dark, backup, restore and this guide.\n\n## Backups and privacy\n\n**Your data stays on your device.** Dayflag sends nothing over the internet. It also means there is no copy anywhere else.\n\n- **Back up:** click the download icon. You get a file called `dayflag-` and the date.\n- **Restore:** click the upload icon and choose a backup. This replaces everything currently in Dayflag. You can undo it for a few seconds.\n- **Move to another device or browser:** back up on the first and restore on the second. The two don't stay in sync.\n- **Get a new version of Dayflag:** back up first, open the new file, and restore the backup if your tasks aren't there.\n\nClearing your browser's site data deletes your tasks. Private windows forget them when closed.\n\n## Fix a problem\n\n| Problem | Try this |\n|---|---|\n| My tasks are gone | Check you're using the same browser and the same file as before. Otherwise, restore a backup. |\n| \"This browser is not saving changes\" | Storage is full or blocked, often in a private window. Download a backup straight away, then use a normal window. |\n| \"Saved data could not be read\" | Dayflag kept a copy of the damaged data in the browser. Restore your latest backup. |\n| No sound | Click anywhere in Dayflag once. Browsers block sound until you do. |\n| A reminder didn't ring | Dayflag was closed, or its time had already passed when you set it. |\n| Arrange my day does nothing | Your working hours may be over or full. Change them, or plan tomorrow. |\n| I can't drag on my phone | Dragging needs a mouse. Change the date, column or priority in the task's details. |\n| A word was taken out of my task | Dayflag read it as a date or time. Correct the title in the task's details. |\n\n**Not available yet:** sync between devices, shared lists, reminders while Dayflag is closed, and connections to email or other calendars.\n";
+const GUIDE = "# Dayflag help guide\n\n## Start here\n\nDayflag is a task manager that runs entirely in your browser. There is no account and nothing to install: open `dayflag.html` and start typing.\n\n1. On the Tasks screen, type `Pay rent tomorrow 5pm` in the box at the top and press Enter.\n2. Click the task to open its details, where you can add subtasks, notes, a reminder and more.\n3. Tick the circle when it's done. If you tick the wrong one, choose Undo at the bottom of the screen.\n4. Click the download icon now and then to save a backup. Your tasks are stored only in this browser. On a phone, the download icon is in the command bar, as Download a backup.\n\nThe icons on the left (along the top on a phone) switch between screens:\n\n| Screen | Use it to |\n|---|---|\n| Tasks | See your lists, tags and filters |\n| Plan my day | Decide what fits into today or tomorrow |\n| Calendar | See a month or a week, and move tasks between days |\n| Board | Move a list's tasks through columns |\n| Priority matrix | Sort tasks by how urgent and important they are |\n| Focus timer | Work in timed sessions with breaks |\n| Habits | Tick off daily habits and count down to dates |\n| Statistics | See what you've finished |\n\n## Add tasks quickly\n\nWrite a task the way you'd say it. Dayflag picks out the details and shows what it understood under the box before you press Enter.\n\n| Type this | The task becomes | What is set |\n|---|---|---|\n| `Pay rent tomorrow 5pm #home !high` | Pay rent | Tomorrow at 17:00, tag, high priority |\n| `Call Sam at 9am` | Call Sam | Next time it's 09:00 |\n| `Review budget in 2 weeks` | Review budget | Date in two weeks |\n| `Trip Jan 5` | Trip | Next 5 January |\n| `Standup every weekday 9am` | Standup | Repeats Monday to Friday |\n| `Water plants every 3 days` | Water plants | Repeats every three days |\n| `Submit report by Friday` | Submit report | Deadline on Friday |\n| `Draft slides tomorrow ~45m` | Draft slides | Tomorrow, 45 minute estimate |\n| `Read contract for 2 hours` | Read contract | 2 hour estimate |\n| `Meeting 11am remind me 10 min before` | Meeting | Reminder at 10:50 |\n| `Remind me to call Ana 5pm` | Call Ana | Reminder at 17:00 |\n| `Learn piano someday` | Learn piano | Goes to Someday |\n\n- **Dates:** `today`, `tomorrow`, a weekday such as `monday`, `next week`, `in 3 days`, `Jan 5` or `2027-01-05`.\n- **Weekdays** mean the next one. On a Friday, `friday` means a week from today.\n- **Times:** `5pm`, `5:30pm` or `17:30`. A time without a date means today, or tomorrow if that time has passed.\n- **Priority:** `!high`, `!medium` or `!low`.\n- **Tags:** `#` and a word, as many as you like.\n- **Where it goes:** a task joins the list you're looking at. In Today it's dated today, and in Calendar or Plan it gets the day you've chosen.\n\n## Task details\n\nClick any task to open its details. Changes save as you type.\n\n- **Date and time:** when you plan to do it.\n- **Deadline:** the last day it can be done. It can differ from the date. A task with a deadline shows up in Today once the deadline arrives, even if you planned it for later.\n- **Estimate:** how many minutes it should take. Plan my day uses this.\n- **Priority:** colors the circle and decides the box in the priority matrix.\n- **Repeat and interval:** every day, weekday, week, month or year. The interval 2 with \"Every week\" means every two weeks.\n- **Reminder:** see Reminders below.\n- **Board column:** the task's place on its list's board.\n- **Subtasks:** smaller steps. The list shows how many are done, such as 1/3.\n- **Focus:** opens the focus timer with this task chosen.\n- **Someday:** parks the task without a date.\n\n**Repeating tasks:** finishing one keeps it in Completed and adds the next. If you're late, Dayflag skips the dates you missed. A task on the 31st uses the last day of shorter months, then returns to the 31st.\n\n## Lists, tags and Someday\n\n- **Inbox** holds tasks that aren't in a list.\n- **New list:** click + beside Lists. Open a list to rename or delete it. Deleting a list moves its tasks to Inbox.\n- **Tags** appear in the sidebar while an open task uses them.\n- **Someday** is for ideas you aren't ready to schedule. They stay out of All tasks until you give them a date or choose Not someday.\n- **Completed** keeps everything you've finished. Untick a task there to reopen it.\n- **Search** looks through titles, notes, tags and subtasks, including finished tasks.\n- **On a phone,** the menu icon at the top left opens your lists.\n\n## Filters\n\nA filter is a saved search that stays up to date. Click + beside Filters, name it, and write what to show. Results appear as you type.\n\n| Write | To find tasks that |\n|---|---|\n| `today` | Are planned or due today |\n| `tomorrow` | Are planned or due tomorrow |\n| `overdue` | Have a date or deadline in the past |\n| `next 7 days` | Fall within the next 7 days, today included |\n| `no date` | Have no date and no deadline |\n| `deadline` | Have a deadline |\n| `high` | Are high priority (also `medium`, `low` and `no priority`) |\n| `#home` | Have the tag home |\n| `@Work` | Are in the list called Work |\n| `under 30 min` | Are estimated at less than 30 minutes |\n| `no estimate` | Have no estimate |\n| `repeating` | Repeat |\n| `reminder` | Have a reminder |\n| `someday` | Are parked in Someday |\n| `invoice` | Contain that word in the title or notes |\n\nCombine them with `&` (and), `|` (or), `!` (not) and brackets:\n\n- `today & high` finds today's most important tasks.\n- `overdue | (next 3 days & high)` finds what needs attention.\n- `under 30 min & !#home` finds quick jobs that aren't tagged home.\n\nFinished tasks never appear in filters. Someday tasks appear only if the filter says `someday`.\n\n## Plan my day\n\n1. Choose Today or Tomorrow.\n2. Deal with **Left over** tasks from earlier days. Move all to today brings them forward.\n3. Add tasks from **Could do**, or type new ones in the box below.\n4. Give each task an estimate. The bar shows how much of your working hours is planned and warns you when it's too much. A task without an estimate counts as 30 minutes.\n5. Choose **Arrange my day** to give the remaining tasks a time.\n\n**How arranging works:** tasks due that day go first, then by priority, then by deadline. Tasks that already have a time never move. For today, it starts from the current time. Tasks that don't fit stay in the list without a time.\n\nYou can also drag a task onto the timeline, move it to another time, or drag it back to the list to remove the time. Set your working hours in the box at the top. On a phone, the timeline is below the list: hold the task near the bottom of the screen and the page scrolls to it.\n\n## Calendar\n\n- Switch between Month and Week, and use the arrows to move.\n- Click a day to see its tasks below, then add one in the box.\n- Drag a task to another day. On a phone, drag it from the list under the month.\n- **To drag on a touch screen,** press and hold the task until it lifts, then move your finger.\n- Tasks with a dashed edge are future repeats. They become real tasks when you finish the one before.\n- A flag marks a deadline.\n\n## Board and priority matrix\n\n**Board:** each list has its own board. Choose the list at the top. Drag cards between columns, and drop one on Done to finish it. You can add, rename and delete columns. Deleting a column moves its tasks to the first one. Done shows the latest 20 tasks.\n\n**Priority matrix:** shows open tasks from every list in four boxes. Dragging a task to another box changes its priority and nothing else.\n\n| Box | Priority |\n|---|---|\n| Urgent and important | High |\n| Important, not urgent | Medium |\n| Urgent, not important | Low |\n| Neither | None |\n\nOn a touch screen, press and hold a card to drag it. You can also change the column or priority in the task's details.\n\n## Focus timer\n\nChoose a task if you like, then press Start. After each 25 minute session comes a 5 minute break, with a 15 minute break after every fourth session. Each one starts when you press Start. You can change all three lengths while the timer is stopped.\n\nThe timer keeps time if you reload the page or switch tabs. Only finished focus sessions are counted. A task's details show the focus time you've spent on it.\n\n## Habits and countdowns\n\n**Habits:** name the habit, choose its days and add it. Tick off any of the last seven days. Your streak counts scheduled days in a row, so days off don't break it, and today doesn't count against you until it's over.\n\n**Countdowns:** add a name and a date to see the days to go, or the days since. Tick Every year for birthdays and anniversaries.\n\n## Statistics\n\nSee what you finished today and over 7 days, your focus time, and how many days in a row you've finished something. The charts cover the last 14 days. Point at a bar for its details, or open the table below it.\n\nDeleting a finished task removes it from the statistics.\n\n## Reminders\n\nChoose a reminder in a task's details, or type one when adding the task. If a task has a date but no time, reminders count from 09:00.\n\nWhen it's time, a card appears with a sound. Complete the task, snooze it for 10 minutes, or dismiss it. The card stays until you choose.\n\n- **Dayflag must be open.** Reminders you miss while it's closed appear when you next open it.\n- If Dayflag is in a background tab, a reminder can come a little late.\n- For notifications outside the page, open a task with a reminder and choose Allow system notifications. Some browsers don't allow this for a page opened as a file.\n\n## Command bar and keyboard\n\nPress Ctrl+K (⌘K on a Mac), or the last icon in the main group, and type what you want: a screen, a list, a task or a command such as `priority high`. Commands for a task apply to the one that's open. If nothing matches, Enter adds what you typed as a new task.\n\n| Key | What it does |\n|---|---|\n| Ctrl+K or ⌘K | Open the command bar |\n| N | Jump to the add box |\n| / | Search |\n| ? | Open this guide |\n| Esc | Close the open task |\n| Enter | Add the task, or run the chosen command |\n\nOn a phone, the command bar is also where you find light and dark, backup, restore and this guide.\n\n## Backups and privacy\n\n**Your data stays on your device.** Dayflag sends nothing over the internet. It also means there is no copy anywhere else.\n\n- **Back up:** click the download icon. You get a file called `dayflag-` and the date.\n- **Restore:** click the upload icon and choose a backup. This replaces everything currently in Dayflag. You can undo it for a few seconds.\n- **Move to another device or browser:** back up on the first and restore on the second. The two don't stay in sync.\n- **Get a new version of Dayflag:** back up first, open the new file, and restore the backup if your tasks aren't there.\n\nClearing your browser's site data deletes your tasks. Private windows forget them when closed.\n\n## Fix a problem\n\n| Problem | Try this |\n|---|---|\n| My tasks are gone | Check you're using the same browser and the same file as before. Otherwise, restore a backup. |\n| \"This browser is not saving changes\" | Storage is full or blocked, often in a private window. Download a backup straight away, then use a normal window. |\n| \"Saved data could not be read\" | Dayflag kept a copy of the damaged data in the browser. Restore your latest backup. |\n| No sound | Click anywhere in Dayflag once. Browsers block sound until you do. |\n| A reminder didn't ring | Dayflag was closed, or its time had already passed when you set it. |\n| Arrange my day does nothing | Your working hours may be over or full. Change them, or plan tomorrow. |\n| I can't drag on my phone | Press and hold the task for half a second before you move. |\n| A word was taken out of my task | Dayflag read it as a date or time. Correct the title in the task's details. |\n\n**Not available yet:** sync between devices, shared lists, reminders while Dayflag is closed, and connections to email or other calendars.\n";
 </script>
 <script>// Help screen. The text is docs/GUIDE.md, copied into guide.js by build.py.
-const inline = s => esc(s).replace(/`([^`]+)`/g, '<code>$1</code>').replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>');
+const inline = s => esc(s).replace(/`([^`]+)`/g, '<code>$1</code>').replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>').replace(/\[([^\]]+)\]\((https:[^)]+)\)/g, android ? '$1 ($2)' : '<a href="$2" target="_blank" rel="noopener">$1</a>');
 function guideHtml(md) {
   const cells = l => l.replace(/\\\|/g, '\u0001').split('|').slice(1, -1).map(c => inline(c.trim().replace(/\u0001/g, '|')));
   return md.trim().split(/\n\n+/).map(block => {
@@ -990,6 +1027,54 @@ $('#page').addEventListener('input', e => {
 ACTS.topic = b => { const s = document.getElementById(b.dataset.to); s.scrollIntoView(); s.focus({ preventScroll: true }); };
 document.addEventListener('keydown', e => { if (e.key === '?' && !$('#cmd').open && !e.target.matches('input,textarea,select')) { e.preventDefault(); setMode('help'); } });
 </script>
+<script>// Dragging by touch: press and hold, then move. It sends the same drag events as a mouse does.
+let held = null;
+const HOLD = 400, EDGE = 60;
+const dragEvent = (type, el, p) => el?.dispatchEvent(new DragEvent(type, { bubbles: true, cancelable: true, clientX: p.x, clientY: p.y, dataTransfer: held.data }));
+function letGo() {
+  if (!held) return;
+  clearTimeout(held.timer); clearInterval(held.scroll); held.ghost?.remove();
+  for (const [type, fn] of Object.entries(held.on)) held.el.removeEventListener(type, fn);
+  held = null;
+}
+function lift() {
+  const { src, start } = held, r = src.getBoundingClientRect(), g = src.cloneNode(true);
+  held.data = new DataTransfer(); held.up = true; dragEvent('dragstart', src, start);
+  g.className += ' ghosted'; g.removeAttribute('id'); Object.assign(g.style, { left: r.left + 'px', top: r.top + 'px', width: r.width + 'px', height: r.height + 'px' });
+  document.body.append(g); held.ghost = g; held.scroll = setInterval(edgeScroll, 16); android?.haptic();
+}
+// Holding near an edge scrolls the board or the page.
+function edgeScroll() {
+  const { x, y } = held.at, under = document.elementFromPoint(x, y);
+  const speed = (p, size) => p < EDGE ? -8 : p > size - EDGE ? 8 : 0;
+  const board = under?.closest('.board'); if (board) board.scrollLeft += speed(x, innerWidth);
+  $('.main').scrollTop += speed(y - $('.main').getBoundingClientRect().top, $('.main').clientHeight);
+}
+document.addEventListener('touchstart', e => {
+  letGo(); const src = e.target.closest?.('[draggable=true]');
+  if (!src || e.touches.length > 1 || e.target.matches('input,select')) return;
+  const start = { x: e.touches[0].clientX, y: e.touches[0].clientY };
+  // Listeners go on the touched element, because a redraw can take it off the page during the drag.
+  const on = {
+    touchmove(e) {
+      const p = { x: e.touches[0].clientX, y: e.touches[0].clientY };
+      if (!held.up) { if (Math.hypot(p.x - start.x, p.y - start.y) > 10) letGo(); return; }
+      e.preventDefault(); held.at = p; held.ghost.style.translate = `${p.x - start.x}px ${p.y - start.y}px`;
+      dragEvent('dragover', document.elementFromPoint(p.x, p.y), p);
+    },
+    touchend(e) {
+      if (held.up) { e.preventDefault(); const { at, src } = held; dragEvent('drop', document.elementFromPoint(at.x, at.y), at); dragEvent('dragend', src.isConnected ? src : $('#page'), at); }
+      letGo();
+    },
+    touchcancel() { if (held.up) dragEvent('dragend', $('#page'), held.at); letGo(); },
+  };
+  held = { src, el: e.target, start, at: start, on, timer: setTimeout(lift, HOLD) };
+  for (const [type, fn] of Object.entries(on)) held.el.addEventListener(type, fn, { passive: false });
+}, { passive: true });
+// Some browsers start their own drag or menu on a long press.
+document.addEventListener('dragstart', e => { if (held && e.isTrusted) { e.preventDefault(); e.stopImmediatePropagation(); } }, true);
+document.addEventListener('contextmenu', e => { if (held) e.preventDefault(); });
+</script>
 <script>// Reminders. They ring while Dayflag is open; ones missed while it was closed ring when it opens.
 // Loaded last, so it also starts the app.
 const MORNING = '09:00'; // when a task has a date but no time
@@ -1013,9 +1098,9 @@ function syncReminder(t) {
   if (t.remind !== null && !opts.includes(t.remind)) opts.push(t.remind);
   s.innerHTML = '<option value="">None</option>' + opts.map(m => `<option value="${m}">${remindLabel(t, m)}</option>`).join('');
   s.value = t.remind ?? ''; s.disabled = !t.date;
-  const perm = 'Notification' in window ? Notification.permission : 'none', late = t.remind !== null && !t.done && !t.ring && !t.snooze && remindAt(t) <= Date.now();
+  const perm = android ? android.notifications() : 'Notification' in window ? Notification.permission : 'none', late = t.remind !== null && !t.done && !t.ring && !t.snooze && remindAt(t) <= Date.now();
   $('#notify').innerHTML = t.remind === null ? '' : (late ? 'This reminder time has passed. ' : '') + (perm === 'default' ? '<button data-act="notify">Allow system notifications</button>'
-    : perm === 'granted' ? 'Rings while Dayflag is open.' : 'Shows inside Dayflag while it is open. System notifications are off.');
+    : perm === 'granted' ? (android ? 'Rings even when Dayflag is closed.' : 'Rings while Dayflag is open.') : 'Shows inside Dayflag while it is open. System notifications are off.');
 }
 function renderReminders() {
   $('#reminders').innerHTML = db.tasks.filter(t => t.ring && !t.done).map(t => `<div class="reminder" data-remind="${esc(t.id)}"><button class="title" data-act="showtask">${esc(t.title)}</button>
@@ -1027,7 +1112,7 @@ function checkReminders() {
   for (const t of due) {
     t.ring = true; t.snooze = 0; if (t.remind !== null) t.fired = remindAt(t);
     // The tag stops two open tabs from showing the same notification twice.
-    try { if (Notification.permission === 'granted') new Notification(t.title, { body: `${dateLabel(t.date)} ${t.time}`, tag: t.id }).onclick = () => window.focus(); } catch {}
+    try { if (!android && Notification.permission === 'granted') new Notification(t.title, { body: `${dateLabel(t.date)} ${t.time}`, tag: t.id }).onclick = () => window.focus(); } catch {}
   }
   save(); renderReminders(); chime();
 }
@@ -1037,11 +1122,11 @@ Object.assign(ACTS, {
   snooze(b) { const t = ringing(b); t.ring = false; t.snooze = Date.now() + 600000; save(); renderReminders(); toast('Snoozed for 10 minutes'); },
   dismiss(b) { ringing(b).ring = false; save(); renderReminders(); },
   showtask(b) { const t = ringing(b); go('all'); selected = t.id; render(); },
-  async notify() { try { await Notification.requestPermission(); } catch {} const t = db.tasks.find(x => x.id === selected); if (t) syncReminder(t); },
+  async notify() { if (android) return android.askNotifications(); try { await Notification.requestPermission(); } catch {} const t = db.tasks.find(x => x.id === selected); if (t) syncReminder(t); },
 });
 // Browsers only allow sound after the person has clicked or typed something.
 for (const ev of ['pointerdown', 'keydown']) document.addEventListener(ev, () => { try { audio ||= new AudioContext(); } catch {} }, { once: true });
-load(); applyTheme(); render(); tick(); checkReminders();
+load(); applyTheme(); render(); tick(); checkReminders(); syncAlarms();
 setInterval(tick, 500); setInterval(checkReminders, 1000);
 </script>
 </body>

@@ -53,15 +53,16 @@ function clean(d) {
 }
 function load() {
   let raw = null;
-  try { raw = localStorage.getItem(KEY) ?? localStorage.getItem(OLD_KEY); if (raw) db = clean(JSON.parse(raw)); }
+  try { raw = store.getItem(KEY) ?? store.getItem(OLD_KEY); if (raw) db = clean(JSON.parse(raw)); }
   catch (e) {
-    try { if (raw) localStorage.setItem(KEY + '.damaged', raw); } catch {}
+    try { if (raw) store.setItem(KEY + '.damaged', raw); } catch {}
     toast('Saved data could not be read. A copy was kept.');
   }
 }
 function save() {
-  try { localStorage.setItem(KEY, JSON.stringify(db)); saveOk = true; }
-  catch { if (saveOk) toast('This browser is not saving changes. Download a backup.'); saveOk = false; }
+  try { store.setItem(KEY, JSON.stringify(db)); saveOk = true; }
+  catch { if (saveOk) toast(`This ${android ? 'phone' : 'browser'} is not saving changes. Download a backup.`); saveOk = false; }
+  syncAlarms();
 }
 function toast(msg, undo) {
   const el = $('#toast'); el.innerHTML = `<span>${esc(msg)}</span>${undo ? '<button>Undo</button>' : ''}`; el.className = 'show';
@@ -141,11 +142,11 @@ function renderTasks() {
     || `<p class="empty">${query ? 'No tasks match your search.' : view === 'done' ? 'Finished tasks will show up here.' : filterOf(view) ? 'No open tasks match this filter.' : view === 'someday' ? 'Ideas you are not ready to schedule go here. End a new task with the word someday.' : 'Nothing here. Add a task above.'}</p>${db.tasks.length || query ? '' : '<p class="empty"><button data-mode="help" class="link">New here? Open the help guide</button></p>'}`;
 }
 // Cards can be dragged. They use role=button because Firefox won't drag a real button.
-function row(t, card) {
+function row(t, card, drag = card) {
   const n = t.subs.length, l = listOf(t.list);
-  return `<li class="${t.id === selected ? 'sel ' : ''}${t.done ? 'done' : ''}" data-id="${esc(t.id)}" ${card ? `data-task="${esc(t.id)}" draggable="true"` : ''}>
+  return `<li class="${t.id === selected ? 'sel ' : ''}${t.done ? 'done' : ''}" data-id="${esc(t.id)}" ${drag ? `data-task="${esc(t.id)}" draggable="true"` : ''}>
     <input type="checkbox" class="p${t.priority}" data-check ${t.done ? 'checked' : ''} aria-label="Complete ${esc(t.title)}">
-    ${card ? '<div role="button" tabindex="0" class="open">' : '<button class="open">'}<b>${esc(t.title)}</b><span class="meta">${l.id !== view && l.id !== 'inbox' ? `<em>${esc(l.name)}</em>` : ''}${n ? `<em>${t.subs.filter(s => s.done).length}/${n}</em>` : ''}${t.repeat ? `<em>↻ ${repeatLabel(t.repeat)}</em>` : ''}${t.remind === null || t.done ? '' : `<em>⏰ ${remindLabel(t, t.remind)}</em>`}${t.deadline && !t.done ? `<em class="${t.deadline < today() ? 'late' : ''}">⚑ Due ${esc(dateLabel(t.deadline))}</em>` : ''}${t.est ? `<em>~${dur(t.est)}</em>` : ''}${t.tags.map(x => `<em>#${esc(x)}</em>`).join('')}</span>${card ? '</div>' : '</button>'}
+    ${drag ? '<div role="button" tabindex="0" class="open">' : '<button class="open">'}<b>${esc(t.title)}</b><span class="meta">${l.id !== view && l.id !== 'inbox' ? `<em>${esc(l.name)}</em>` : ''}${n ? `<em>${t.subs.filter(s => s.done).length}/${n}</em>` : ''}${t.repeat ? `<em>↻ ${repeatLabel(t.repeat)}</em>` : ''}${t.remind === null || t.done ? '' : `<em>⏰ ${remindLabel(t, t.remind)}</em>`}${t.deadline && !t.done ? `<em class="${t.deadline < today() ? 'late' : ''}">⚑ Due ${esc(dateLabel(t.deadline))}</em>` : ''}${t.est ? `<em>~${dur(t.est)}</em>` : ''}${t.tags.map(x => `<em>#${esc(x)}</em>`).join('')}</span>${drag ? '</div>' : '</button>'}
     <time class="${!t.done && t.date && t.date < today() ? 'late' : ''}">${t.date ? (t.date === today() && t.time ? '' : dateLabel(t.date)) + ' ' + t.time : ''}</time></li>`;
 }
 function renderDetail() {
@@ -210,6 +211,7 @@ const ACTS = {
     db.theme = dark ? 'light' : 'dark'; applyTheme(); save();
   },
   export() {
+    if (android) return android.exportFile(`dayflag-${today()}.json`);
     const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(db, null, 2)], { type: 'application/json' }));
     a.download = `dayflag-${today()}.json`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
   },
@@ -253,7 +255,7 @@ $('#page').addEventListener('input', e => {
 // New tasks go to the day being looked at in Calendar and Plan.
 const addDay = () => mode === 'calendar' ? calDay : mode === 'plan' ? planDay : '';
 function go(v) { mode = 'tasks'; view = v; query = $('#search').value = ''; selected = null; document.body.classList.remove('menu'); render(); }
-function applyTheme() { db.theme ? document.documentElement.dataset.theme = db.theme : delete document.documentElement.dataset.theme; }
+function applyTheme() { db.theme ? document.documentElement.dataset.theme = db.theme : delete document.documentElement.dataset.theme; android?.theme(db.theme); }
 
 document.addEventListener('click', e => {
   const b = e.target.closest('button,[role=button]'); if (!b) return;

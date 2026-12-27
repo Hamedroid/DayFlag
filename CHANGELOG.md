@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.1.0
+
+- Drag tasks by touch: press and hold, then move
+- Tasks under the calendar can be dragged to another day
+
 ## 1.0.0
 
 The first release.

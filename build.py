@@ -6,7 +6,7 @@ guide = json.dumps((root / 'docs/GUIDE.md').read_text(), ensure_ascii=False).rep
 (root / 'app/guide.js').write_text('// Generated from docs/GUIDE.md by build.py. Do not edit.\nconst GUIDE = ' + guide + ';\n')
 h = (root / 'app/index.html').read_text()
 h = h.replace('<link rel="stylesheet" href="style.css">', '<style>' + (root / 'app/style.css').read_text() + '</style>')
-for f in ('parse', 'query', 'app', 'extras', 'boards', 'plan', 'palette', 'guide', 'help', 'reminders'):
+for f in ('parse', 'query', 'platform', 'app', 'extras', 'boards', 'plan', 'palette', 'guide', 'help', 'touch', 'reminders'):
     h = h.replace(f'<script src="{f}.js"></script>', '<script>' + (root / f'app/{f}.js').read_text() + '</script>')
 assert 'src="' not in h and 'href="style' not in h
 (root / 'dayflag.html').write_text(h)
